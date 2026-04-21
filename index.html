@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="계측기관리">
+<meta name="theme-color" content="#0a1520">
+<title>계측기 관리 대장</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#0a1520;--bg2:#0f1e2e;--bg3:#162538;--card:#1a2d42;--card2:#1f3550;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);
+  --text:#e8f0f8;--text2:#8ba5be;--text3:#4a6580;
+  --accent:#00d4a0;--accent2:#0ea5e9;--amber:#f59e0b;--red:#f43f5e;--green:#10b981;
+  --nav-h:64px;--top-h:54px;
+  --sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:14px;color:var(--text);padding-top:var(--st);overscroll-behavior:none}
+
+/* TOPBAR */
+.topbar{height:var(--top-h);background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;z-index:50}
+.logo{font-size:17px;font-weight:800;letter-spacing:-0.03em}
+.logo span{color:var(--accent)}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.sync-btn{padding:7px 13px;background:var(--accent);color:#000;border:none;border-radius:18px;font-weight:800;font-size:12px;font-family:inherit;cursor:pointer;transition:all .15s}
+.sync-btn:active{transform:scale(.95)}
+.sync-btn.busy{background:var(--bg3);color:var(--text2)}
+.sync-time{font-size:10px;color:var(--text3)}
+
+/* CONTENT */
+.content{height:calc(100dvh - var(--top-h) - var(--nav-h) - var(--sb) - var(--st));overflow-y:auto;overscroll-behavior:contain}
+.page{display:none;padding:14px 14px 28px}.page.on{display:block}
+
+/* BOTTOM NAV */
+.bnav{position:fixed;bottom:0;left:0;right:0;z-index:100;height:calc(var(--nav-h) + var(--sb));background:var(--bg2);border-top:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-around;padding-top:6px;padding-bottom:var(--sb)}
+.ni{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;cursor:pointer;padding:4px 2px 0;transition:all .12s}
+.ni-icon{font-size:22px;line-height:1;transition:transform .15s}
+.ni-lbl{font-size:10px;font-weight:600;color:var(--text3);transition:color .15s}
+.ni-dot{width:4px;height:4px;border-radius:2px;background:transparent;transition:background .15s;margin-top:1px}
+.ni.on .ni-lbl{color:var(--accent)}
+.ni.on .ni-icon{transform:translateY(-2px);filter:drop-shadow(0 0 5px rgba(0,212,160,.5))}
+.ni.on .ni-dot{background:var(--accent)}
+
+/* ═══════════════════════════════
+   SCAN PAGE
+═══════════════════════════════ */
+#page-scan{padding:0}
+
+.scan-topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;background:var(--bg)}
+.mode-seg{display:flex;background:var(--bg3);border-radius:12px;padding:3px;gap:3px}
+.mseg{padding:8px 18px;border-radius:9px;font-size:14px;font-weight:700;color:var(--text2);cursor:pointer;transition:all .15s}
+.mseg.on{background:var(--accent2);color:#fff;box-shadow:0 2px 8px rgba(14,165,233,.3)}
+.scan-hint{font-size:12px;color:var(--text3);font-weight:500}
+
+/* Camera area */
+.camera-wrap{position:relative;background:#000;overflow:hidden;height:340px}
+#reader{width:100%;height:100%}
+#reader>video{width:100%!important;height:100%!important;object-fit:cover}
+#reader>img{display:none}
+
+/* Scanner overlay */
+.scan-overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.scan-frame{position:relative;width:240px;height:90px}
+.scan-frame.square{width:180px;height:180px}
+.scan-line{position:absolute;left:0;right:0;top:50%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scanline 1.5s ease-in-out infinite}
+@keyframes scanline{0%,100%{top:10%;opacity:.6}50%{top:90%;opacity:1}}
+.corner{position:absolute;width:20px;height:20px;border-color:var(--accent);border-style:solid}
+.corner-tl{top:0;left:0;border-width:2px 0 0 2px;border-radius:3px 0 0 0}
+.corner-tr{top:0;right:0;border-width:2px 2px 0 0;border-radius:0 3px 0 0}
+.corner-bl{bottom:0;left:0;border-width:0 0 2px 2px;border-radius:0 0 0 3px}
+.corner-br{bottom:0;right:0;border-width:0 2px 2px 0;border-radius:0 0 3px 0}
+
+/* Scan flash */
+.scan-flash{position:absolute;inset:0;background:var(--accent);opacity:0;transition:opacity .05s;pointer-events:none}
+.scan-flash.ok-flash{background:var(--accent);animation:flash .3s ease-out}
+.scan-flash.err-flash{background:var(--red);animation:flash .3s ease-out}
+@keyframes flash{0%{opacity:.5}100%{opacity:0}}
+
+/* Overlay text */
+.scan-overlay-lbl{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:12px;font-weight:600;color:rgba(255,255,255,.8);background:rgba(0,0,0,.4);padding:4px 0}
+
+/* Camera off state */
+.camera-off{height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg3);color:var(--text3)}
+.camera-off-icon{font-size:36px}
+.camera-off-text{font-size:13px;font-weight:600}
+.cam-start-btn{padding:10px 22px;background:var(--accent2);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;margin-top:4px}
+
+/* Status bar below camera */
+.scan-status{padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.status-left{display:flex;align-items:center;gap:8px}
+.step-pill{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700}
+.step-pill.s-user{background:rgba(14,165,233,.15);color:var(--accent2);border:1px solid rgba(14,165,233,.3)}
+.step-pill.s-inst{background:rgba(0,212,160,.15);color:var(--accent);border:1px solid rgba(0,212,160,.3)}
+.step-pill.s-done{background:rgba(16,185,129,.15);color:var(--green);border:1px solid rgba(16,185,129,.3)}
+.status-user{font-size:13px;font-weight:700;color:var(--accent)}
+.status-right{font-size:12px;color:var(--text2);font-weight:600}
+
+/* Manual input fallback */
+.manual-wrap{padding:10px 14px;background:var(--bg3);border-bottom:1px solid var(--border);display:none}
+.manual-wrap.show{display:flex;gap:8px}
+.manual-inp{flex:1;padding:10px 12px;background:var(--bg2);border:1px solid var(--border2);border-radius:10px;color:var(--text);font-size:14px;font-family:inherit;outline:none;-webkit-appearance:none}
+.manual-inp:focus{border-color:var(--accent2)}
+.manual-btn{padding:10px 14px;background:var(--accent2);color:#fff;border:none;border-radius:10px;font-weight:700;font-family:inherit;cursor:pointer;font-size:13px}
+
+/* Scan queue */
+.scan-queue-wrap{padding:10px 14px;background:var(--bg);flex:1}
+.scan-queue-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.scan-queue-title{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--text3);text-transform:uppercase}
+.clear-btn{font-size:12px;color:var(--red);font-weight:600;background:none;border:none;cursor:pointer;font-family:inherit}
+.tag-wrap{display:flex;flex-wrap:wrap;gap:6px;min-height:30px}
+.tag{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;background:var(--bg3);border-radius:20px;border:1px solid var(--border2);font-size:12px;animation:popIn .15s ease-out}
+@keyframes popIn{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.tag b{color:var(--accent);font-weight:700}
+.tag-x{color:var(--red);font-size:17px;font-weight:700;cursor:pointer;padding:0 2px}
+
+/* Bottom action */
+.scan-action{padding:12px 14px;padding-bottom:max(12px, calc(env(safe-area-inset-bottom, 0px) - var(--nav-h)));background:var(--bg2);border-top:1px solid var(--border)}
+.commit-btn{width:100%;padding:16px;border-radius:14px;border:none;background:var(--accent);color:#000;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:8px}
+.commit-btn:disabled{background:var(--bg3);color:var(--text3)}
+.commit-btn:active:not(:disabled){transform:scale(.98)}
+
+/* ═══════════════════════════════
+   OTHER PAGES
+═══════════════════════════════ */
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.kpi{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--border);position:relative;overflow:hidden}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kc,var(--accent))}
+.kpi-icon{position:absolute;right:12px;top:12px;font-size:20px;opacity:.25}
+.kpi-lbl{font-size:11px;color:var(--text2);font-weight:500;margin-bottom:5px}
+.kpi-val{font-size:30px;font-weight:800;letter-spacing:-.04em;color:var(--kc,var(--accent));line-height:1}
+.sec-head{font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--text3);text-transform:uppercase;margin-bottom:10px;margin-top:18px}
+.sec-head:first-child{margin-top:0}
+.dash-item{background:var(--card);border-radius:12px;padding:12px 14px;border:1px solid var(--border);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
+.dash-item-l .lbl{font-size:11px;color:var(--accent2);font-weight:700;margin-bottom:2px}
+.dash-item-l .val{font-size:14px;font-weight:600}
+.dash-dept{background:var(--card);border-radius:12px;padding:12px 14px;border:1px solid var(--border);margin-bottom:6px}
+.dash-dept-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.dept-cnt{font-size:22px;font-weight:800;color:var(--amber)}
+.dept-items{font-size:11px;color:var(--text2);line-height:1.6}
+.list-item{background:var(--card);border-radius:14px;padding:13px 14px;border:1px solid var(--border);margin-bottom:8px}
+.li-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.li-no{font-size:11px;font-weight:700;color:var(--accent2);margin-bottom:2px;letter-spacing:.04em}
+.li-name{font-size:15px;font-weight:700;margin-bottom:3px}
+.li-sub{font-size:12px;color:var(--text2)}
+.li-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap}
+.b-in{background:rgba(16,185,129,.15);color:#34d399}
+.b-out{background:rgba(245,158,11,.15);color:#fbbf24}
+.b-exp{background:rgba(244,63,94,.15);color:#fb7185}
+.b-soon{background:rgba(251,191,36,.1);color:#fcd34d}
+.b-dept{background:rgba(255,255,255,.07);color:var(--text2)}
+.b-rent{background:rgba(245,158,11,.15);color:#fbbf24}
+.b-ret{background:rgba(16,185,129,.15);color:#34d399}
+.search-wrap{position:relative;margin-bottom:10px}
+.si{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:15px;color:var(--text3);pointer-events:none}
+.s-inp{width:100%;padding:12px 14px 12px 40px;background:var(--card);border:1px solid var(--border2);border-radius:12px;color:var(--text);font-size:14px;font-family:inherit;outline:none;-webkit-appearance:none}
+.s-inp::placeholder{color:var(--text3)}
+.s-inp:focus{border-color:var(--accent2)}
+.filter-row{display:flex;gap:7px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.filter-row::-webkit-scrollbar{display:none}
+.fc{padding:7px 13px;border-radius:20px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:all .12s}
+.fc.on{background:rgba(14,165,233,.15);color:var(--accent2);border-color:var(--accent2)}
+.fc:active{transform:scale(.96)}
+.hist-item{background:var(--card);border-radius:12px;padding:12px 14px;border:1px solid var(--border);margin-bottom:7px;display:flex;align-items:center;gap:12px}
+.hist-ico{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.user-item{background:var(--card);border-radius:14px;padding:13px 14px;border:1px solid var(--border);margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.avatar{width:44px;height:44px;border-radius:12px;background:var(--bg3);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:var(--accent);flex-shrink:0}
+.empty{text-align:center;padding:36px 20px;color:var(--text3);font-size:14px}
+.empty-icon{font-size:36px;margin-bottom:8px;display:block}
+.row-count{font-size:11px;color:var(--text3);padding:6px 2px}
+.setup-card{background:var(--card);border-radius:14px;padding:16px;border:1px solid var(--border);margin-bottom:12px}
+.setup-title{font-size:14px;font-weight:700;margin-bottom:8px}
+.setup-desc{font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:12px}
+.setup-step{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2);line-height:1.5}
+.setup-step:last-child{border-bottom:none}
+.sn{color:var(--accent);font-weight:800;flex-shrink:0;width:16px}
+.url-inp{width:100%;padding:13px 14px;background:var(--bg3);border:1.5px solid var(--border2);border-radius:12px;color:var(--text);font-size:13px;font-family:inherit;outline:none;margin-bottom:10px;-webkit-appearance:none}
+.url-inp:focus{border-color:var(--accent2)}
+.save-btn{width:100%;padding:14px;background:var(--accent2);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
+.save-btn:active{transform:scale(.98)}
+
+/* TOAST */
+#toast{position:fixed;bottom:calc(var(--nav-h) + var(--sb) + 10px);left:14px;right:14px;padding:12px 16px;border-radius:12px;font-size:14px;font-weight:700;z-index:999;opacity:0;transition:opacity .2s,transform .2s;transform:translateY(8px);pointer-events:none;text-align:center}
+#toast.show{opacity:1;transform:translateY(0)}
+#toast.ok{background:var(--green);color:#fff}
+#toast.err{background:var(--red);color:#fff}
+#toast.info{background:var(--accent2);color:#fff}
+#toast.warn{background:var(--amber);color:#000}
+
+/* LOADING */
+#loading{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:200;flex-direction:column;gap:12px;backdrop-filter:blur(4px)}
+#loading.show{display:flex}
+.spinner{width:44px;height:44px;border:3px solid rgba(255,255,255,.1);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-msg{font-size:14px;color:#fff;font-weight:600}
+.loc-btn{padding:5px 12px;border-radius:16px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;transition:all .12s;white-space:nowrap}
+.loc-btn:active{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+.loc-btn.sel{background:rgba(14,165,233,.15);color:var(--accent2);border-color:var(--accent2)}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div><div class="loading-msg" id="lmsg">처리 중...</div></div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">계측기 <span>관리</span></div>
+  <div class="topbar-right">
+    <div class="sync-time" id="sync-time"></div>
+    <button class="sync-btn" id="sync-btn" onclick="syncData()">↑ 동기화</button>
+  </div>
+</div>
+
+<!-- CONTENT -->
+<div class="content" id="content">
+
+<!-- ══ SCAN PAGE ══ -->
+<div id="page-scan" class="page on">
+  <!-- 모드 선택 -->
+  <div class="scan-topbar">
+    <div class="mode-seg">
+      <div class="mseg on" id="m-rent" onclick="setMode('rent')">📤 대여</div>
+      <div class="mseg" id="m-ret" onclick="setMode('return')">📥 반납</div>
+    </div>
+    <span id="scan-hint-txt" class="scan-hint">대여자 스캔</span>
+  </div>
+
+  <!-- 담당자 입력 (대여 처리자) -->
+  <div id="manager-wrap" style="padding:10px 14px 0;background:var(--bg)">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="font-size:11px;font-weight:700;color:var(--text3);white-space:nowrap;letter-spacing:.05em">처리 담당자</div>
+      <input class="manual-inp" id="inp-manager" placeholder="담당자 이름 입력" autocomplete="off" list="dl-manager"
+        style="flex:1;padding:9px 12px;font-size:13px"
+        oninput="checkManagerInput()">
+      <datalist id="dl-manager"></datalist>
+      <div id="manager-badge" style="display:none;background:rgba(0,212,160,.15);color:var(--accent);border:1px solid rgba(0,212,160,.3);border-radius:20px;padding:5px 12px;font-size:12px;font-weight:700;white-space:nowrap"></div>
+    </div>
+  </div>
+
+  <!-- 사용 장소 -->
+  <div style="padding:6px 14px 10px;background:var(--bg)">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="font-size:11px;font-weight:700;color:var(--text3);white-space:nowrap;letter-spacing:.05em">사용 장소</div>
+      <input class="manual-inp" id="inp-location" placeholder="장소 입력 또는 선택" autocomplete="off" list="dl-location"
+        style="flex:1;padding:9px 12px;font-size:13px" oninput="checkLocationInput()">
+      <datalist id="dl-location">
+        <option value="본사">
+        <option value="클린룸">
+        <option value="미국 현장">
+        <option value="P4Ph3">
+        <option value="P4Ph4">
+        <option value="P3">
+        <option value="외부">
+      </datalist>
+    </div>
+
+  </div>
+
+  <!-- 카메라 뷰파인더 -->
+  <div class="camera-wrap user-mode" id="camera-wrap" style="position:relative">
+    <div id="reader"></div>
+    <div class="scan-overlay">
+      <div class="scan-frame square" id="scan-frame">
+        <div class="corner corner-tl"></div>
+        <div class="corner corner-tr"></div>
+        <div class="corner corner-bl"></div>
+        <div class="corner corner-br"></div>
+        <div class="scan-line"></div>
+      </div>
+    </div>
+    <div class="scan-overlay-lbl" id="cam-lbl">QR코드를 네모 안에 맞춰주세요</div>
+    <div class="scan-flash" id="scan-flash"></div>
+  </div>
+
+  <!-- 카메라 꺼진 상태 -->
+  <div class="camera-off" id="cam-off" style="display:none">
+    <div class="camera-off-icon">📷</div>
+    <div class="camera-off-text">카메라를 시작하세요</div>
+    <button class="cam-start-btn" onclick="startCamera()">카메라 시작</button>
+  </div>
+
+  <!-- 상태바 -->
+  <div class="scan-status">
+    <div class="status-left">
+      <div class="step-pill s-user" id="status-pill">1단계</div>
+      <div id="status-txt" style="font-size:13px;color:var(--text2)">대여자를 스캔해주세요</div>
+    </div>
+    <div class="status-right" id="status-right"></div>
+  </div>
+
+  <!-- 담당자 / 장소 확인 표시 -->
+  <div id="manager-status" style="display:none;padding:6px 14px;background:rgba(0,212,160,.08);border-bottom:1px solid rgba(0,212,160,.2);font-size:12px;color:var(--accent);display:flex;gap:14px">
+    <span>담당자: <b id="manager-status-name"></b></span>
+    <span id="location-status-wrap" style="display:none">장소: <b id="location-status-name" style="color:var(--accent2)"></b></span>
+  </div>
+
+  <!-- 수동 입력 (폴백) -->
+  <div class="manual-wrap show" id="manual-wrap">
+    <input class="manual-inp" id="manual-inp" placeholder="직접 입력 후 확인" autocomplete="off" list="dl-all" onkeydown="if(event.key==='Enter')doManual()">
+    <datalist id="dl-all"></datalist>
+    <button class="manual-btn" onclick="doManual()">확인</button>
+  </div>
+
+  <!-- 스캔 대기열 -->
+  <div class="scan-queue-wrap">
+    <div class="scan-queue-hdr">
+      <span class="scan-queue-title" id="queue-title">스캔 대기열</span>
+      <button class="clear-btn" onclick="resetScan()">전체 초기화</button>
+    </div>
+    <div class="tag-wrap" id="scan-tags"></div>
+  </div>
+
+  <!-- 처리 버튼 -->
+  <div class="scan-action">
+    <button class="commit-btn" id="commit-btn" onclick="commitScan()" disabled>처리 완료</button>
+  </div>
+</div>
+
+<!-- ══ DASH PAGE ══ -->
+<div id="page-dash" class="page">
+  <div class="kpi-grid">
+    <div class="kpi" style="--kc:var(--accent2)"><div class="kpi-icon">📦</div><div class="kpi-lbl">전체 계측기</div><div class="kpi-val" id="k-total">—</div></div>
+    <div class="kpi" style="--kc:var(--accent)"><div class="kpi-icon">✅</div><div class="kpi-lbl">대여 가능</div><div class="kpi-val" id="k-in">—</div></div>
+    <div class="kpi" style="--kc:var(--amber)"><div class="kpi-icon">🔄</div><div class="kpi-lbl">대여 중</div><div class="kpi-val" id="k-out">—</div></div>
+    <div class="kpi" style="--kc:var(--red)"><div class="kpi-icon">⚠️</div><div class="kpi-lbl">교정 만료</div><div class="kpi-val" id="k-exp">—</div></div>
+  </div>
+  <div class="sec-head">교정 임박 (30일 이내)</div>
+  <div id="soon-list"></div>
+  <div class="sec-head">교정 만료됨</div>
+  <div id="exp-list"></div>
+  <div class="sec-head">부서별 대여 현황</div>
+  <div id="dept-list"></div>
+</div>
+
+<!-- ══ INSTRUMENTS PAGE ══ -->
+<div id="page-instruments" class="page">
+  <div class="search-wrap"><span class="si">🔍</span><input class="s-inp" id="i-search" placeholder="관리번호 / 기기명 / 시리얼번호..." oninput="renderInst()"></div>
+  <div class="filter-row" id="i-filters">
+    <div class="fc on" onclick="setF('inst','',this)">전체</div>
+    <div class="fc" onclick="setF('inst','in',this)">대여 가능</div>
+    <div class="fc" onclick="setF('inst','out',this)">대여 중</div>
+    <div class="fc" onclick="setF('inst','expired',this)">교정 만료</div>
+    <div class="fc" onclick="setF('inst','soon',this)">교정 임박</div>
+  </div>
+  <div id="inst-list"></div>
+  <div class="row-count" id="inst-cnt"></div>
+</div>
+
+<!-- ══ USERS PAGE ══ -->
+<div id="page-users" class="page">
+  <div class="search-wrap"><span class="si">🔍</span><input class="s-inp" id="u-search" placeholder="이름 / 부서..." oninput="renderUsers()"></div>
+  <div class="filter-row" id="u-dept-filters"></div>
+  <div id="user-list-el"></div>
+</div>
+
+<!-- ══ HISTORY PAGE ══ -->
+<div id="page-history" class="page">
+  <div class="search-wrap"><span class="si">🔍</span><input class="s-inp" id="h-search" placeholder="이름 / 관리번호 / 기기명..." oninput="renderHistory()"></div>
+  <div class="filter-row">
+    <div class="fc on" onclick="setF('hist','',this)">전체</div>
+    <div class="fc" onclick="setF('hist','대여',this)">대여</div>
+    <div class="fc" onclick="setF('hist','반납',this)">반납</div>
+  </div>
+  <div id="hist-list"></div>
+  <div class="row-count" id="hist-cnt"></div>
+</div>
+
+<!-- ══ SETTINGS PAGE ══ -->
+<div id="page-settings" class="page">
+  <div class="setup-card">
+    <div class="setup-title">📡 구글 시트 연동</div>
+    <div class="setup-desc">Apps Script 웹 앱 URL을 입력하면 실시간 동기화됩니다.</div>
+    <input class="url-inp" id="url-inp" placeholder="https://script.google.com/macros/s/.../exec">
+    <button class="save-btn" onclick="saveUrl()">저장 및 동기화</button>
+    <div id="url-status" style="margin-top:10px;font-size:12px;color:var(--text2)"></div>
+  </div>
+  <div class="setup-card">
+    <div class="setup-title">📋 연동 절차</div>
+    <div class="setup-step"><span class="sn">1</span><span>구글 시트 → 확장 프로그램 → Apps Script</span></div>
+    <div class="setup-step"><span class="sn">2</span><span><code style="color:var(--accent);font-size:11px">계측기관리_AppScript.js</code> 전체 붙여넣기</span></div>
+    <div class="setup-step"><span class="sn">3</span><span>저장 → 배포 → 새 배포 → 웹 앱</span></div>
+    <div class="setup-step"><span class="sn">4</span><span>실행: 나 / 액세스: 모든 사용자 → 배포</span></div>
+    <div class="setup-step"><span class="sn">5</span><span>생성된 URL 위에 입력 → 저장</span></div>
+  </div>
+  <div class="setup-card">
+    <div class="setup-title">📷 바코드 스캔 안내</div>
+    <div class="setup-desc">
+      카메라로 <b style="color:var(--accent)">QR코드, Code 128, Code 39, EAN</b> 등 대부분의 바코드 형식을 지원합니다.<br><br>
+      관리번호(P-01-01 등)나 시리얼번호를 바코드로 출력해서 계측기에 부착하면 스캔으로 대여/반납할 수 있습니다.<br><br>
+      <b style="color:var(--accent2)">iOS Safari:</b> 공유(□↑) → 홈 화면에 추가<br>
+      <b style="color:var(--accent2)">Android:</b> 메뉴 → 앱 설치
+    </div>
+  </div>
+</div>
+
+</div><!-- /content -->
+
+<!-- BOTTOM NAV -->
+<div class="bnav">
+  <div class="ni on" onclick="goPage('scan')" data-page="scan"><div class="ni-icon">📷</div><div class="ni-dot"></div><div class="ni-lbl">스캔</div></div>
+  <div class="ni" onclick="goPage('dash')" data-page="dash"><div class="ni-icon">📊</div><div class="ni-dot"></div><div class="ni-lbl">대시보드</div></div>
+  <div class="ni" onclick="goPage('instruments')" data-page="instruments"><div class="ni-icon">🔧</div><div class="ni-dot"></div><div class="ni-lbl">계측기</div></div>
+  <div class="ni" onclick="goPage('users')" data-page="users"><div class="ni-icon">👤</div><div class="ni-dot"></div><div class="ni-lbl">대여자</div></div>
+  <div class="ni" onclick="goPage('history')" data-page="history"><div class="ni-icon">📋</div><div class="ni-dot"></div><div class="ni-lbl">이력</div></div>
+  <div class="ni" onclick="goPage('settings')" data-page="settings"><div class="ni-icon">⚙️</div><div class="ni-dot"></div><div class="ni-lbl">설정</div></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════
+// PWA 매니페스트
+// ═══════════════════════════════
+(function(){
+  const m={name:'계측기 관리 대장',short_name:'계측기관리',display:'standalone',orientation:'portrait',background_color:'#0a1520',theme_color:'#0a1520',start_url:'./',icons:[{src:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='40' fill='%230a1520'/><text y='140' x='96' text-anchor='middle' font-size='110'>🔧</text></svg>",sizes:'192x192',type:'image/svg+xml'}]};
+  const b=new Blob([JSON.stringify(m)],{type:'application/json'});
+  const l=document.createElement('link');l.rel='manifest';l.href=URL.createObjectURL(b);document.head.appendChild(l);
+})();
+
+// ═══════════════════════════════
+// 데이터
+// ═══════════════════════════════
+const RAW_INST = [
+  ["P-01-01","소음계","AR824","110504","SMART SENSOR","소음 측정","2025-05-15","2026-05-15","1년",""],
+  ["P-02-01","디지털 온·습도계","HMI41","W0840144","VAISALA","온·습도 측정","2025-05-16","2026-05-16","1년",""],
+  ["P-03-01","클램프형 교류·전류/전압계","IEC61010-1","105329","KYORITSU","전압 측정","2025-05-19","2026-05-19","1년",""],
+  ["P-04-01","디지털멀티미터","MI2094 ANG1","15121645","METREL","전기TEST","2025-05-20","2026-05-20","1년","미국 현장대여"],
+  ["P-04-02","디지털멀티미터","MI2094 ANG1","7270092","METREL","전기TEST","2026-03-03","2027-03-03","1년",""],
+  ["P-05-01","DIGITAL LUX METER","AR823","68070","SMART SENSOR","조도 측정","2025-05-15","2026-05-15","1년",""],
+  ["P-06-01","열화상카메라","E40","49007730","FLIR","전장부 온도 측정","2025-05-29","2026-05-29","1년",""],
+  ["P-07-01","Liquid Particle Counter","HSLIS-M65e","66523","PMS","D.I 불순도 분석","2023-06-28","2024-06-28","1년","T-PJT 사용 중"],
+  ["P-07-02","Liquid Particle Counter","HSLIS-M50e","151199","PMS","D.I 불순도 분석","2025-05-08","2026-05-08","1년",""],
+  ["P-07-03","Liquid Particle Counter","HSLIS-M50e","178552","PMS","D.I 불순도 분석","2025-07-02","2026-07-02","1년",""],
+  ["P-08-02","전기식지시저울","FG-20KBM-H","H16-03720","AND","무게 측정","2025-05-24","2026-05-24","1년",""],
+  ["P-08-03","전기식지시저울","BBK 422-35LA","3284646","Mettler Toledo","무게 측정","2025-05-24","2026-05-24","1년",""],
+  ["P-08-04","전기식지시저울","BBK 422-35LA","3284647","Mettler Toledo","무게 측정","2025-05-17","2026-05-17","1년",""],
+  ["P-10-01","디지털 토크렌치","ED-250I","4148527","JETCO","너트 토크값 측정","2025-11-07","2026-05-07","6개월",""],
+  ["P-11-01","DIGIMATIC CALIPER","CD-15APX","15192947","Mitutoyo","내·외경 측정","2025-05-15","2026-05-15","1년",""],
+  ["P-11-02","DIGIMATIC CALIPER","CD-15APX","15193396","Mitutoyo","내·외경 측정","2025-05-15","2026-05-15","1년",""],
+  ["P-12-01","분동","10kg","762","마성","표준무게의 추","2025-05-17","2027-05-17","2년",""],
+  ["P-13-01","전기식지시저울","FG-20KBM-H","H19-18031","AND","무게 측정","2025-05-17","2026-05-17","1년",""],
+  ["P-14-01","DIGIMATIC CALIPER","CD-15APX","A18324841","Mitutoyo","내·외경 측정","2025-05-15","2026-05-15","1년",""],
+  ["P-14-02","DIGIMATIC CALIPER","CD-15APX","B20072365","Mitutoyo","내·외경 측정","2025-06-02","2026-06-02","1년",""],
+  ["P-14-03","DIGIMATIC CALIPER","CD-15APX","B20072362","Mitutoyo","내·외경 측정","2025-11-06","2026-11-06","1년",""],
+  ["P-15-01","AIR PARTICLE COUNTER","P311","3111162","Airy Technology","AIR 불순도 분석","2025-05-22","2026-05-22","1년","CLEAN ROOM"],
+  ["P-16-01","SUS 용접기","SWS-M200","M6327","SWAGELOK","SUS 용접","2025-05-26","2026-05-26","1년","CLEAN ROOM"],
+  ["P-18-01","적외선 온도계","GIS 500","132002112","BOSCH","용접기 온도 측정","2025-05-16","2026-05-16","1년","CLEAN ROOM"],
+  ["P-19-01","분동","5kg","918","마성","표준무게의 추","2025-05-17","2027-05-17","2년",""],
+  ["P-19-02","분동","5kg","872","마성","표준무게의 추","2025-05-17","2027-05-17","2년",""],
+  ["P-20-01","Torque Driver","50RTD","455338N","TOHNICHI","볼트 체결","2025-11-06","2026-05-06","6개월",""],
+  ["P-20-02","Torque Driver","50RTD","455337N","TOHNICHI","볼트 체결","2025-11-06","2026-05-06","6개월",""],
+  ["P-22-01","디지털 온습도계","HTC-1","101163","Guangzhou Rongtest","온습도측정","2025-05-16","2026-05-16","1년","CLEAN ROOM"],
+  ["P-23-01","차압계","2000-6mm","K03188","DWYER","차압 측정","2025-03-31","2026-03-31","1년","CLEAN ROOM"],
+  ["P-23-02","차압계","2000-6mm","K03189","DWYER","차압 측정","2025-03-31","2026-03-31","1년","CLEAN ROOM"],
+  ["P-24-01","토크렌치","CL2NX8D","004088E","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월",""],
+  ["P-24-02","토크렌치","CL2NX8D","041206E","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월",""],
+  ["P-24-03","토크렌치","CL2NX8D","041208E","TOHNICHI","너트 체결","2025-05-15","2025-11-15","6개월",""],
+  ["P-24-05","토크렌치","CL2NX8D","041215E","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월",""],
+  ["P-24-08","토크렌치","CL2NX8D","188851H","TOHNICHI","너트 체결","2025-11-17","2026-05-17","6개월",""],
+  ["P-24-12","토크렌치","CL2NX8D","188866H","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월","미국 현장대여"],
+  ["P-24-13","토크렌치","CL10NX8D","037921J","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월",""],
+  ["P-24-19","토크렌치","CL10NX8D","058030E","TOHNICHI","너트 체결","2025-11-14","2026-05-14","6개월","미국 현장대여"],
+  ["P-24-25","토크렌치","CL2NX8D","166760M","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월",""],
+  ["P-24-29","토크렌치","CL2NX8D","191802M","TOHNICHI","너트 체결","2025-05-28","2025-11-28","6개월",""],
+  ["P-24-31","토크렌치","CL2NX8D","191810M","TOHNICHI","너트 체결","2025-11-07","2026-05-07","6개월","미국 현장대여"],
+  ["P-24-45","토크렌치","CL2NX8D","041232E","TOHNICHI","너트 체결","2025-05-28","2025-11-28","6개월",""],
+  ["P-25-01","풍속계","TES-1340","240203684","TES","풍속 측정","2025-05-16","2026-05-16","1년",""]
+];
+const RAW_USERS=[
+  ["박주덕","기술지원팀"],["윤우식","기술지원팀"],["조성하","기술지원팀"],["전수용","기술지원팀"],
+  ["정수환","기술지원팀"],["전민철","기술지원팀"],["원종혁","기술지원팀"],["이건우","기술지원팀"],
+  ["김상태","기술지원팀"],["김대중","기술지원팀"],["최현근","기술지원팀"],["차명수","기술지원팀"],
+  ["조동원","기술지원팀"],["정익화","기술지원팀"],["임승훈","기술지원팀"],["박범수","기술지원팀"],
+  ["김대현","기술지원팀"],["강준규","영업팀"],["이상인","영업팀"],["구성운","영업팀"],
+  ["김흥기","생산기술팀"],["정용희","생산기술팀"],["윤한수","생산기술팀"],["오정훈","생산기술팀"],
+  ["김경욱","생산기술팀"],["최승엽","생산기술팀"],["김우창","생산기술팀"],["엄영필","생산기술팀"],
+  ["윤종현","생산기술팀"],["장현철","생산기술팀"],["김진욱","생산기술팀"],["봉민우","생산기술팀"],
+  ["이윤곤","생산기술팀"],["박세하","생산기술팀"],["김진근","제어팀"],["이상현","제어팀"],
+  ["유상진","제어팀"],["지정훈","제어팀"],["최영무","제어팀"],["김태진","제어팀"],
+  ["김경민","제어팀"],["박민승","제어팀"],["박찬희","제어팀"],["고대영","제어팀"],
+  ["박찬","제어팀"],["정건우","제어팀"],["김준길","제어팀"],["송혜성","제어팀"],
+  ["전재완","제어팀"],["박상현","제어팀"],["김성빈","제어팀"],["최동혁","제어팀"],
+  ["송주환","제어팀"],["박주열","품질관리팀"],["최범준","품질관리팀"],["이성한","품질관리팀"],
+  ["곽용문","품질관리팀"],["김남규","품질관리팀"],["김민혁","품질관리팀"],["김경도","품질관리팀"],
+  ["이종국","안전보건파트"],["윤형기","안전보건파트"],["윤지현","안전보건파트"]
+];
+
+const TODAY=new Date();
+let instruments=[],users=[],history=[],histId=1;
+let currentManager='';
+let currentLocation='';
+let scanMode='rent',currentUser=null,scanQueue=[];
+let instF='',histF='',userDeptF='';
+
+// ═══════════════════════════════
+// 카메라 스캐너
+// ═══════════════════════════════
+let scanner=null;
+let scanState='user'; // 'user' | 'inst'
+let lastScanned='';
+let lastScannedTime=0;
+
+async function startCamera(){
+  document.getElementById('cam-off').style.display='none';
+  document.getElementById('camera-wrap').style.display='block';
+
+  if(scanner){
+    try{ await scanner.stop(); }catch(e){}
+    try{ scanner.clear(); }catch(e){}
+    scanner=null;
+  }
+
+  // reader div 초기화 (안드로이드 재시작 버그 방지)
+  const readerEl = document.getElementById('reader');
+  readerEl.innerHTML = '';
+
+  try{
+    scanner = new Html5Qrcode('reader', { verbose: false });
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },  // QR은 정사각형
+        aspectRatio: 1.333,
+        formatsToSupport: [ Html5QrcodeSupportedFormats.QR_CODE ]
+      },
+      onScanSuccess,
+      () => {}
+    );
+  } catch(e) {
+    // formatsToSupport 미지원 버전 폴백 — 옵션 없이 재시도
+    try {
+      scanner = new Html5Qrcode('reader', { verbose: false });
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.333 },
+        onScanSuccess,
+        () => {}
+      );
+    } catch(e2) {
+      document.getElementById('camera-wrap').style.display='none';
+      document.getElementById('cam-off').style.display='flex';
+      document.getElementById('cam-off').innerHTML=`
+        <div class="camera-off-icon">🚫</div>
+        <div class="camera-off-text">카메라를 열 수 없습니다</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:6px;padding:0 24px;text-align:center">브라우저 설정에서 카메라 권한을 허용해주세요</div>
+        <button class="cam-start-btn" style="margin-top:12px" onclick="startCamera()">🔄 다시 시도</button>
+      `;
+    }
+  }
+}
+
+async function stopCamera(){
+  if(scanner){
+    try{await scanner.stop();}catch(e){}
+    scanner=null;
+  }
+}
+
+function onScanSuccess(text){
+  const now=Date.now();
+  // 동일 코드 2초 debounce
+  if(text===lastScanned && now-lastScannedTime<2000) return;
+  lastScanned=text; lastScannedTime=now;
+
+  if(scanState==='user') processUserScan(text.trim());
+  else                   processInstScan(text.trim());
+}
+
+function flashCamera(ok){
+  const el=document.getElementById('scan-flash');
+  el.style.background=ok?'var(--accent)':'var(--red)';
+  el.style.opacity='0.5';
+  setTimeout(()=>el.style.opacity='0',200);
+}
+
+function vibrate(pattern){
+  if(navigator.vibrate) navigator.vibrate(pattern);
+}
+
+function beep(ok=true){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    const o=ctx.createOscillator();
+    const g=ctx.createGain();
+    o.connect(g);g.connect(ctx.destination);
+    o.frequency.value=ok?1047:330;
+    o.type=ok?'sine':'square';
+    g.gain.setValueAtTime(0.3,ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+(ok?0.12:0.25));
+    o.start();o.stop(ctx.currentTime+0.3);
+  }catch(e){}
+}
+
+// ═══════════════════════════════
+// 스캔 로직
+// ═══════════════════════════════
+function processUserScan(v){
+  const u=users.find(u=>u.name===v||u.code===v);
+  if(u){
+    beep(true);vibrate([30,10,30]);flashCamera(true);
+    setCurrentUser(u);
+  } else {
+    beep(false);vibrate([100]);flashCamera(false);
+    toast('등록되지 않은 사용자: '+v,'err');
+  }
+}
+
+function processInstScan(v){
+  const inst=instruments.find(i=>i.no===v||i.serial===v);
+  if(!inst){beep(false);vibrate([100]);flashCamera(false);toast('계측기 없음: '+v,'err');return;}
+  if(scanMode==='rent'&&inst.status==='out'){beep(false);vibrate([100]);flashCamera(false);toast('이미 대여 중: '+inst.no,'err');return;}
+  if(scanMode==='return'&&inst.status==='in'){beep(false);vibrate([100]);flashCamera(false);toast('이미 반납 상태: '+inst.no,'err');return;}
+  if(scanQueue.find(q=>q.no===inst.no)){beep(false);vibrate([50]);toast('이미 추가됨','warn');return;}
+  if(calStatus(inst)==='expired'){
+    beep(false);vibrate([80,30,80]);
+    if(!confirm(inst.no+'\n교정 만료 계측기. 계속?')) return;
+  }
+  beep(true);vibrate([25]);flashCamera(true);
+  scanQueue.push(inst);
+  renderTags();
+  updateCommitBtn();
+  toast('✓ '+inst.name+' ('+inst.no+')','ok');
+}
+
+function setCurrentUser(u){
+  currentUser=u;
+  scanState='inst';
+  document.getElementById('status-pill').className='step-pill s-inst';
+  document.getElementById('status-pill').textContent='2단계';
+  document.getElementById('status-txt').textContent='계측기를 연속 스캔하세요';
+  document.getElementById('status-txt').style.color='var(--text)';
+  document.getElementById('status-right').innerHTML=`<span style="color:var(--accent);font-weight:700">${u.name}</span> <span style="color:var(--text3)">${u.dept}</span>`;
+  document.getElementById('cam-lbl').textContent='계측기 QR코드를 네모 안에 맞춰주세요';
+  document.getElementById('scan-hint-txt').textContent='계측기 QR 스캔 중';
+  document.getElementById('manual-inp').placeholder='QR 미인식 시 직접 입력';
+  // 수동입력 데이터리스트 업데이트
+  buildDataList();
+  toast(u.name+' ('+u.dept+') ✓','info');
+}
+
+function doManual(){
+  const v=document.getElementById('manual-inp').value.trim(); if(!v) return;
+  document.getElementById('manual-inp').value='';
+  if(scanState==='user') processUserScan(v);
+  else processInstScan(v);
+}
+
+function renderTags(){
+  document.getElementById('scan-tags').innerHTML=scanQueue.map(i=>
+    `<div class="tag"><b>${i.no}</b><span style="color:var(--text2)">${i.name}</span><span class="tag-x" onclick="rmTag('${i.no}')">×</span></div>`
+  ).join('');
+}
+
+function rmTag(no){
+  scanQueue=scanQueue.filter(i=>i.no!==no);
+  renderTags();updateCommitBtn();
+}
+
+function updateCommitBtn(){
+  const btn=document.getElementById('commit-btn');
+  const c=scanQueue.length;
+  btn.disabled=c===0||!currentUser;
+  btn.textContent=c?`✓  ${scanMode==='rent'?'대여':'반납'} 처리 완료 (${c}건)`:'처리 완료';
+}
+
+function resetScan(){
+  currentUser=null; scanQueue=[]; scanState='user';
+  document.getElementById('status-pill').className='step-pill s-user';
+  document.getElementById('status-pill').textContent='1단계';
+  document.getElementById('status-txt').textContent='대여자를 스캔해주세요';
+  document.getElementById('status-txt').style.color='var(--text2)';
+  document.getElementById('status-right').innerHTML='';
+  document.getElementById('cam-lbl').textContent='대여자 QR코드를 네모 안에 맞춰주세요';
+  document.getElementById('scan-hint-txt').textContent='대여자 QR 스캔';
+  document.getElementById('manual-inp').placeholder='직접 입력 후 확인';
+  document.getElementById('camera-wrap').className='camera-wrap user-mode';
+  document.getElementById('scan-frame').className='scan-frame';
+  renderTags();updateCommitBtn();
+  lastScanned='';lastScannedTime=0;
+}
+
+function setMode(m){
+  scanMode=m;
+  document.getElementById('m-rent').classList.toggle('on',m==='rent');
+  document.getElementById('m-ret').classList.toggle('on',m==='return');
+  resetScan();
+}
+
+async function commitScan(){
+  if(!currentUser||scanQueue.length===0) return;
+  const label=scanMode==='rent'?'대여':'반납';
+  const now=new Date().toLocaleString('ko-KR');
+  const items=scanQueue.map(i=>({no:i.no,name:i.name}));
+  const manager = currentManager || '—';
+  const location = currentLocation || '—';
+
+  // 로컬 상태 업데이트
+  scanQueue.forEach(inst=>{
+    if(scanMode==='rent'){inst.status='out';inst.renterCode=currentUser.code;inst.renterName=currentUser.name;inst.renterDept=currentUser.dept;}
+    else{inst.status='in';inst.renterCode='';inst.renterName='';inst.renterDept='';}
+    history.unshift({id:histId++,type:label,no:inst.no,name:inst.name,userCode:currentUser.code,userName:currentUser.name,dept:currentUser.dept,manager:manager,location:location,time:now});
+  });
+  const cnt=items.length;
+  const url=localStorage.getItem('sheetUrl')||'';
+
+  if(url){
+    showLoading('구글 시트에 기록 중...');
+    try{
+      // Apps Script POST는 리다이렉트 시 body 유실 → GET 파라미터로 전달
+      const payload=encodeURIComponent(JSON.stringify({
+        action:scanMode==='rent'?'rent':'return',
+        userCode:currentUser.code,userName:currentUser.name,dept:currentUser.dept,
+        manager:manager,location:location,items
+      }));
+      const res=await fetch(url+'?data='+payload);
+      const data=await res.json();
+      if(data.error) throw new Error(data.error);
+      if(data.errors&&data.errors.length) toast('일부 오류: '+data.errors.join(', '),'warn');
+      else toast(label+' 완료: '+cnt+'건 ✓ 시트 기록됨','ok');
+    }catch(e){
+      toast('⚠️ 시트 저장 실패: '+e.message,'err');
+    }finally{
+      hideLoading();
+    }
+  } else {
+    toast(label+' 완료: '+cnt+'건 (시트 미연결)','warn');
+  }
+  vibrate([30,20,30,20,60]);
+  resetScan();
+}
+
+// ═══════════════════════════════
+// 데이터 초기화
+// ═══════════════════════════════
+function checkManagerInput(){
+  const v = document.getElementById('inp-manager').value.trim();
+  currentManager = v;
+  const badge = document.getElementById('manager-badge');
+  const status = document.getElementById('manager-status');
+  const statusName = document.getElementById('manager-status-name');
+  if(v){
+    badge.style.display='block';
+    badge.textContent='✓ '+v;
+    status.style.display='block';
+    statusName.textContent=v;
+  } else {
+    badge.style.display='none';
+    status.style.display='none';
+  }
+}
+
+function checkLocationInput(){
+  const v = document.getElementById('inp-location').value.trim();
+  currentLocation = v;
+  // 빠른 선택 버튼 하이라이트
+  document.querySelectorAll('.loc-btn').forEach(btn => {
+    btn.classList.toggle('sel', btn.textContent === v);
+  });
+  updateLocationStatus();
+}
+
+function setLocation(v){
+  document.getElementById('inp-location').value = v;
+  currentLocation = v;
+  document.querySelectorAll('.loc-btn').forEach(btn => {
+    btn.classList.toggle('sel', btn.textContent === v);
+  });
+  updateLocationStatus();
+}
+
+function updateLocationStatus(){
+  const wrap = document.getElementById('location-status-wrap');
+  const name = document.getElementById('location-status-name');
+  if(currentLocation){
+    wrap.style.display = 'inline';
+    name.textContent = currentLocation;
+  } else {
+    wrap.style.display = 'none';
+  }
+}
+
+function initLocal(){
+  instruments=RAW_INST.map((r,i)=>({id:i,no:r[0],name:r[1],model:r[2],serial:r[3],maker:r[4],use:r[5],calDate:r[6],expDate:r[7],period:r[8],note:r[9]||'',status:'in',renterCode:'',renterName:'',renterDept:''}));
+  users=RAW_USERS.map(r=>({code:r[0],name:r[0],dept:r[1]}));
+  buildDataList();
+  buildUserDeptFilters();
+}
+
+function buildDataList(){
+  const opts=scanState==='user'
+    ?users.map(u=>`<option value="${u.name}">${u.name} (${u.dept})</option>`).join('')
+    :instruments.map(i=>`<option value="${i.no}">${i.no} — ${i.name}</option>`).join('');
+  document.getElementById('dl-all').innerHTML=opts;
+  // 담당자 datalist도 업데이트
+  document.getElementById('dl-manager').innerHTML=
+    users.map(u=>`<option value="${u.name}">${u.name} (${u.dept})</option>`).join('');
+}
+
+function buildUserDeptFilters(){
+  const depts=[...new Set(users.map(u=>u.dept))];
+  document.getElementById('u-dept-filters').innerHTML='<div class="fc on" onclick="setF(\'user\',\'\',this)">전체</div>'+depts.map(d=>`<div class="fc" onclick="setF('user','${d}',this)">${d}</div>`).join('');
+}
+
+function applyServerData(data){
+  if(data.users) users=data.users.map(r=>({code:r.code,name:r.name,dept:r.dept}));
+  if(data.instruments){
+    instruments=data.instruments.map((r,i)=>{
+      const u=users.find(u=>u.code===r.renterCode);
+      return {id:i,no:r.no,name:r.name,model:r.model,serial:r.serial,maker:r.maker,use:r.use,calDate:r.calDate,expDate:r.expDate,period:r.period,note:r.note||'',status:r.status||'in',renterCode:r.renterCode||'',renterName:u?u.name:r.renterCode||'',renterDept:u?u.dept:''};
+    });
+  }
+  if(data.history){
+    history=data.history.map(r=>({id:r.id,type:r.type,no:r.no,name:r.name,userCode:r.userCode,userName:r.userName,dept:r.dept,time:r.time}));
+    histId=history.length?Math.max(...history.map(h=>parseInt(h.id)||0))+1:1;
+  }
+  if(data.syncTime) document.getElementById('sync-time').textContent=data.syncTime;
+  buildDataList();buildUserDeptFilters();
+}
+
+// ═══════════════════════════════
+// 동기화
+// ═══════════════════════════════
+async function syncData(){
+  const url=localStorage.getItem('sheetUrl')||'';
+  if(!url){toast('설정에서 시트 URL을 입력해주세요','warn');return;}
+  const btn=document.getElementById('sync-btn');
+  btn.textContent='···';btn.classList.add('busy');
+  showLoading('구글 시트 동기화 중...');
+  try{
+    const res=await fetch(url+'?action=all');
+    const data=await res.json();
+    if(data.error) throw new Error(data.error);
+    applyServerData(data);
+    toast('동기화 완료','ok');
+    refreshCurrentPage();
+  }catch(e){toast('동기화 실패: '+e.message,'err');}
+  finally{hideLoading();btn.textContent='↑ 동기화';btn.classList.remove('busy');}
+}
+
+function saveUrl(){
+  const v=document.getElementById('url-inp').value.trim();
+  localStorage.setItem('sheetUrl',v);
+  document.getElementById('url-status').textContent=v?'✓ URL 저장됨':'초기화됨';
+  if(v) syncData(); else toast('초기화됨','info');
+}
+
+// ═══════════════════════════════
+// 네비게이션
+// ═══════════════════════════════
+function goPage(p){
+  if(p!=='scan') stopCamera();
+  document.querySelectorAll('.ni').forEach(el=>el.classList.toggle('on',el.dataset.page===p));
+  document.querySelectorAll('.page').forEach(el=>el.classList.remove('on'));
+  document.getElementById('page-'+p).classList.add('on');
+  document.getElementById('content').scrollTo(0,0);
+  if(p==='scan') startCamera();
+  if(p==='dash') renderDash();
+  if(p==='instruments') renderInst();
+  if(p==='users') renderUsers();
+  if(p==='history') renderHistory();
+  if(p==='settings'){document.getElementById('url-inp').value=localStorage.getItem('sheetUrl')||'';document.getElementById('url-status').textContent=localStorage.getItem('sheetUrl')?'✓ URL 저장됨':'';}
+}
+function refreshCurrentPage(){
+  const on=document.querySelector('.page.on');if(!on)return;
+  const id=on.id.replace('page-','');
+  if(id==='dash')renderDash();if(id==='instruments')renderInst();if(id==='users')renderUsers();if(id==='history')renderHistory();
+}
+
+// ═══════════════════════════════
+// 유틸
+// ═══════════════════════════════
+function daysUntil(s){return Math.ceil((new Date(s)-TODAY)/86400000);}
+function calStatus(i){const d=daysUntil(i.expDate);return d<0?'expired':d<=30?'soon':'ok';}
+function calBadge(i){const d=daysUntil(i.expDate);if(d<0)return`<span class="badge b-exp">만료 ${Math.abs(d)}일</span>`;if(d<=30)return`<span class="badge b-soon">D-${d}</span>`;return`<span class="badge b-dept">${i.expDate}</span>`;}
+function stBadge(i){const cs=calStatus(i);if(i.status==='out')return'<span class="badge b-out">대여 중</span>';if(cs==='expired')return'<span class="badge b-exp">교정만료</span>';if(cs==='soon')return'<span class="badge b-soon">교정임박</span>';return'<span class="badge b-in">대여가능</span>';}
+function instIcon(n){if(/토크|렌치|driver/i.test(n))return'🔩';if(/저울|분동/i.test(n))return'⚖️';if(/온도|열화상/i.test(n))return'🌡️';if(/caliper|캘리퍼/i.test(n))return'📐';if(/소음/i.test(n))return'🔊';if(/조도/i.test(n))return'💡';if(/particle|counter/i.test(n))return'🧪';if(/용접/i.test(n))return'⚡';if(/풍속/i.test(n))return'💨';if(/차압/i.test(n))return'📊';return'🔧';}
+function setF(type,v,el){
+  if(type==='inst')instF=v;else if(type==='hist')histF=v;else userDeptF=v;
+  const parent=el.closest('.filter-row');
+  parent.querySelectorAll('.fc').forEach(c=>c.classList.remove('on'));
+  el.classList.add('on');
+  if(type==='inst')renderInst();else if(type==='hist')renderHistory();else renderUsers();
+}
+
+// ═══════════════════════════════
+// 렌더
+// ═══════════════════════════════
+function renderDash(){
+  document.getElementById('k-total').textContent=instruments.length;
+  document.getElementById('k-in').textContent=instruments.filter(i=>i.status==='in').length;
+  document.getElementById('k-out').textContent=instruments.filter(i=>i.status==='out').length;
+  document.getElementById('k-exp').textContent=instruments.filter(i=>calStatus(i)==='expired').length;
+  const soon=instruments.filter(i=>{const d=daysUntil(i.expDate);return d>=0&&d<=30;}).sort((a,b)=>daysUntil(a.expDate)-daysUntil(b.expDate));
+  document.getElementById('soon-list').innerHTML=soon.length?soon.map(i=>`<div class="dash-item"><div class="dash-item-l"><div class="lbl">${i.no}</div><div class="val">${i.name}</div></div><span class="badge b-soon">D-${daysUntil(i.expDate)}</span></div>`).join(''):'<div class="empty"><span class="empty-icon">✅</span>해당 없음</div>';
+  const exp=instruments.filter(i=>calStatus(i)==='expired').sort((a,b)=>daysUntil(a.expDate)-daysUntil(b.expDate));
+  document.getElementById('exp-list').innerHTML=exp.length?exp.map(i=>`<div class="dash-item"><div class="dash-item-l"><div class="lbl">${i.no}</div><div class="val">${i.name}</div></div><span class="badge b-exp">${Math.abs(daysUntil(i.expDate))}일 경과</span></div>`).join(''):'<div class="empty"><span class="empty-icon">✅</span>해당 없음</div>';
+  const dm={};instruments.filter(i=>i.status==='out').forEach(i=>{if(!dm[i.renterDept])dm[i.renterDept]=[];dm[i.renterDept].push(i);});
+  const dk=Object.keys(dm);
+  document.getElementById('dept-list').innerHTML=dk.length?dk.map(d=>`<div class="dash-dept"><div class="dash-dept-h"><span style="font-size:13px;font-weight:700">${d}</span><span class="dept-cnt">${dm[d].length}</span></div><div class="dept-items">${dm[d].map(i=>i.no+' '+i.name).join(' · ')}</div></div>`).join(''):'<div class="empty"><span class="empty-icon">📭</span>대여 중인 계측기 없음</div>';
+}
+
+function renderInst(){
+  const q=document.getElementById('i-search').value.toLowerCase();
+  const list=instruments.filter(i=>{
+    const m=!q||[i.no,i.name,i.model,i.serial].some(v=>v.toLowerCase().includes(q));
+    const cs=calStatus(i);
+    const sm=!instF||(instF==='in'&&i.status==='in'&&cs==='ok')||(instF==='out'&&i.status==='out')||(instF==='expired'&&cs==='expired')||(instF==='soon'&&cs==='soon');
+    return m&&sm;
+  });
+  document.getElementById('inst-list').innerHTML=list.map(i=>`
+    <div class="list-item">
+      <div class="li-head"><div><div class="li-no">${i.no}</div><div class="li-name">${instIcon(i.name)} ${i.name}</div><div class="li-sub">${i.model} · ${i.serial} · ${i.maker}</div></div>${stBadge(i)}</div>
+      <div class="li-meta">${calBadge(i)}<span class="badge b-dept">${i.period}</span>${i.note?`<span class="badge b-dept">${i.note}</span>`:''}</div>
+      ${i.renterName?`<div style="margin-top:6px;font-size:12px;color:var(--amber)">→ ${i.renterName} · ${i.renterDept}</div>`:''}
+    </div>`).join('')||'<div class="empty"><span class="empty-icon">🔍</span>검색 결과 없음</div>';
+  document.getElementById('inst-cnt').textContent=list.length+'개 / 전체 '+instruments.length+'개';
+}
+
+function renderUsers(){
+  const q=document.getElementById('u-search').value.toLowerCase();
+  const list=users.filter(u=>(!q||(u.name+u.dept).toLowerCase().includes(q))&&(!userDeptF||u.dept===userDeptF));
+  document.getElementById('user-list-el').innerHTML=list.map(u=>{
+    const rented=instruments.filter(i=>i.renterCode===u.code&&i.status==='out');
+    const hc=history.filter(h=>h.userCode===u.code).length;
+    return `<div class="user-item"><div class="avatar">${u.name[0]}</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${u.name} <span style="font-size:11px;color:var(--text3);font-weight:400">이력 ${hc}건</span></div><div style="font-size:12px;color:var(--text2)">${u.dept}</div>${rented.length?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${rented.map(i=>`<span class="badge b-out">${i.no}</span>`).join('')}</div>`:''}</div></div>`;
+  }).join('')||'<div class="empty"><span class="empty-icon">🔍</span>검색 결과 없음</div>';
+}
+
+function renderHistory(){
+  const q=document.getElementById('h-search').value.toLowerCase();
+  const list=history.filter(h=>(!q||(h.no+h.name+h.userName+h.dept).toLowerCase().includes(q))&&(!histF||h.type===histF));
+  document.getElementById('hist-list').innerHTML=list.length?list.map(h=>`
+    <div class="hist-item">
+      <div class="hist-ico ${h.type==='대여'?'':''}' style="background:${h.type==='대여'?'rgba(245,158,11,.12)':'rgba(16,185,129,.12)'}">${h.type==='대여'?'📤':'📥'}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:11px;color:var(--accent2);font-weight:700;margin-bottom:1px">${h.no}</div>
+        <div style="font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</div>
+        <div style="font-size:12px;color:var(--text2)">${h.userName} · ${h.dept}</div>
+        ${h.manager&&h.manager!=='—'?`<div style="font-size:11px;color:var(--text3)">담당: ${h.manager}</div>`:''}
+        ${h.location&&h.location!=='—'?`<div style="font-size:11px;color:var(--accent2)">📍 ${h.location}</div>`:''}
+      </div>
+      <div style="text-align:right;flex-shrink:0"><span class="badge ${h.type==='대여'?'b-rent':'b-ret'}">${h.type}</span><div style="font-size:10px;color:var(--text3);margin-top:4px">${h.time}</div></div>
+    </div>`).join(''):'<div class="empty"><span class="empty-icon">📋</span>이력 없음</div>';
+  document.getElementById('hist-cnt').textContent=list.length+'건';
+}
+
+// ═══════════════════════════════
+// 로딩/토스트
+// ═══════════════════════════════
+function showLoading(m){document.getElementById('lmsg').textContent=m;document.getElementById('loading').classList.add('show');}
+function hideLoading(){document.getElementById('loading').classList.remove('show');}
+function toast(m,type='info'){const el=document.getElementById('toast');el.textContent=m;el.className='show '+type;clearTimeout(el._t);el._t=setTimeout(()=>el.className='',2800);}
+
+// ═══════════════════════════════
+// 시작
+// ═══════════════════════════════
+(function init(){
+  const url = localStorage.getItem('sheetUrl') || '';
+  if (url) {
+    // URL 있으면 시트에서 먼저 로드 (로컬 초기화 안 함)
+    showLoading('구글 시트에서 데이터 불러오는 중...');
+    fetch(url + '?action=all')
+      .then(r => { if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(data => {
+        if (data.error) throw new Error(data.error);
+        users = (data.users||[]).map(r=>({code:r.code,name:r.name,dept:r.dept}));
+        instruments = (data.instruments||[]).map((r,i)=>{
+          const u=users.find(u=>u.code===r.renterCode);
+          return {id:i,no:r.no,name:r.name,model:r.model,serial:r.serial,maker:r.maker,
+            use:r.use,calDate:r.calDate,expDate:r.expDate,period:r.period,note:r.note||'',
+            status:r.status||'in',renterCode:r.renterCode||'',
+            renterName:u?u.name:r.renterCode||'',renterDept:u?u.dept:''};
+        });
+        history = (data.history||[]).map(r=>({id:r.id,type:r.type,no:r.no,name:r.name,
+          userCode:r.userCode,userName:r.userName,dept:r.dept,time:r.time}));
+        histId = history.length ? Math.max(...history.map(h=>parseInt(h.id)||0))+1 : 1;
+        if(data.syncTime) document.getElementById('sync-time').textContent=data.syncTime;
+        buildDataList(); buildUserDeptFilters();
+        hideLoading();
+        toast('시트 연동 완료 ✓', 'ok');
+        startCamera();
+      })
+      .catch(e => {
+        hideLoading();
+        // 실패 시 로컬 데이터로 폴백 — 경고 표시
+        initLocal();
+        toast('⚠️ 시트 연결 실패: ' + e.message, 'err');
+        startCamera();
+      });
+  } else {
+    // URL 없으면 로컬 데이터로 시작
+    initLocal();
+    toast('⚙️ 설정에서 구글 시트 URL을 입력하세요', 'warn');
+    startCamera();
+  }
+})();
+</script>
+</body>
+</html>
